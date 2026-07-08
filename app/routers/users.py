@@ -1,8 +1,8 @@
-from fastapi import APIRouter,Depends
+from fastapi import APIRouter,Depends,status
 from sqlalchemy.orm import Session
 from app.database.dependencies import get_db
-from app.schemas.user import UserCreate
-from app.models.user import User
+from app.schemas.user import UserCreate,UserResponse
+from app.services.user_service import create_user 
 
 # because of this all end points will be prefixed with /users like router.get("/") will be router.get("/users")
 router=APIRouter(
@@ -16,20 +16,15 @@ def get_users():
         "message": "working"
     }
 
-#db: Session = Depends(get_db) fastAPi is calling database session for you like db=get_db() 
-@router.post("/signup")
-def signup(user:UserCreate, db:Session=Depends(get_db)):
-    new_user=User(
-        username=user.username,
-        email=user.email,
-        password=user.password,
-    )
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
-    return {
-        "message": "User created successfully",
-        "id": new_user.id,
-        "username": new_user.username,
-        "email": new_user.email,
-    }
+# here because of UserResponse password is already removed 
+#db: Session = Depends(get_db) fastAPi is calling database session for you like db=get_db()
+@router.post(
+    "/signup",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def signup(
+    user: UserCreate,
+    db: Session = Depends(get_db)
+):
+    return create_user(db, user)

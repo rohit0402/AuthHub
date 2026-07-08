@@ -7,3 +7,14 @@ class UserCreate(BaseModel):
     username: str
     email: EmailStr
     password: str
+
+#from_attributes is used to convert sqlalchemy model to pydantic model without it pydantic will not be 
+#able to read sqlalchemy objects and return python objects and not dictionaries
+class UserResponse(BaseModel):
+    id: int
+    username: str
+    email: EmailStr
+
+    model_config = {
+        "from_attributes": True
+    }
