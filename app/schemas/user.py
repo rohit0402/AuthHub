@@ -4,6 +4,6 @@ from pydantic import BaseModel, EmailStr
 #  user object and assign values to it using basemodel
 #EmailStr is used to validate email address
 class UserCreate(BaseModel):
-    name: str
+    username: str
     email: EmailStr
     password: str
