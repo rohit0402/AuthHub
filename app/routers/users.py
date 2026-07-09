@@ -1,8 +1,8 @@
 from fastapi import APIRouter,Depends,status
 from sqlalchemy.orm import Session
 from app.database.dependencies import get_db
-from app.schemas.user import UserCreate,UserResponse
-from app.services.user_service import create_user 
+from app.schemas.user import UserCreate,UserResponse,Userlogin,Token
+from app.services.user_service import create_user,login_user
 
 # because of this all end points will be prefixed with /users like router.get("/") will be router.get("/users")
 router=APIRouter(
@@ -28,3 +28,8 @@ def signup(
     db: Session = Depends(get_db)
 ):
     return create_user(db, user)
+
+@router.post(
+    "/login",response_model=Token)
+def login(user:Userlogin,db:Session=Depends(get_db)):
+    return login_user(db,user)
