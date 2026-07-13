@@ -11,7 +11,7 @@ app=FastAPI(
 
 
 # Create the database tables
-Base.metadata.create_all(bind=engine)
+# Base.metadata.create_all(bind=engine)
 
 #include_router is a method provided by FastAPI that allows you to include routes from other routers into the
 #  main application. In this case, it includes the routes defined in the users router, which is

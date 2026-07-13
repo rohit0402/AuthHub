@@ -1,11 +1,11 @@
 from logging.config import fileConfig
 from app.database.database import Base
 from app.models.user import User
-from sqlalchemy import engine_from_config
+from sqlalchemy import create_engine
 from sqlalchemy import pool
-
+from app.core.config import settings
 from alembic import context
-
+from app.models.refresh_token import RefreshToken
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
@@ -58,10 +58,8 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
+    connectable = create_engine(
+        settings.DATABASE_URL
     )
 
     with connectable.connect() as connection:
