@@ -16,6 +16,8 @@ class Settings(BaseSettings):
 
     VERIFICATION_TOKEN_EXPIRE_MINUTES:int
 
+    RESET_PASSWORD_TOKEN_EXPIRE_MINUTES:int
+
     SMTP_HOST:str
     SMTP_PORT:int
     SMTP_EMAIL:str

@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from app.models.user import User
 from app.schemas.user import Token, UserCreate, RefreshResponse, MessageResponse
-from app.core.security import hash_password,verify_password,save_refresh_token
+from app.core.security import hash_password,verify_password,save_refresh_token,create_reset_password_token
 from fastapi import HTTPException, status, Depends,BackgroundTasks
 from app.core.security import create_access_token,create_refresh_token,create_verification_token
 from fastapi.security import OAuth2PasswordRequestForm
@@ -114,5 +114,50 @@ def verify_email(db:Session,token:str)->MessageResponse:
         db.refresh(user)
         return MessageResponse(message="Email verified")
     except JWTError:
-        raise credential_exception
+        raise 
     
+def forgot_password(db:Session,email:str):
+    user=db.query(User).filter(User.email==email).first()
+    if not user:
+        return MessageResponse(message="If user exist with this email then password reset link has been sent to this email")
+    reset_password_token=create_reset_password_token(user.id)
+    reset_password_link=(
+        f"{settings.BASE_URL}/users/reset-password?token={reset_password_token}"
+    )
+
+    return {
+        "user":user,
+        "reset_password_link":reset_password_link
+    }
+
+def reset_password(db:Session,token:str,new_password:str)->MessageResponse:
+    try:
+        decoded_jwt=jwt.decode(token,settings.SECRET_KEY,algorithms=[settings.ALGORITHM])
+        if(decoded_jwt.get("type")!="reset_password"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid",
+            )
+        user_id=decoded_jwt.get("sub")
+        if user_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid",
+            )
+        user=db.query(User).filter(User.id==int(user_id)).first()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found",
+            )
+        hashed_password=hash_password(new_password)
+        user.password=hashed_password
+        db.query(RefreshToken).filter(RefreshToken.user_id==user.id).update({"is_revoked":True})
+        db.commit()
+        db.refresh(user)
+        return MessageResponse(message="Password reset successfully")
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid",
+        )

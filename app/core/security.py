@@ -99,3 +99,9 @@ def require_role(required_role:str):
             )
         return current_user 
     return checker
+
+def create_reset_password_token(user_id:int)->str:
+    expires_at=datetime.now(timezone.utc)+timedelta(minutes=settings.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES)
+    payload={"sub":str(user_id),"exp":expires_at,"type":"reset_password"}
+    encoded_jwt=jwt.encode(payload,settings.SECRET_KEY,algorithm=[settings.ALGORITHM])
+    return encoded_jwt

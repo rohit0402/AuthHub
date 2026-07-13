@@ -15,6 +15,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     phone:str
     is_active:bool
+    role:str
     model_config = {
         "from_attributes": True
     }
@@ -36,3 +37,10 @@ class RefreshResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message:str
+
+class ForgotPasswordRequest(BaseModel):
+    email:EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    token:str
+    new_password:str

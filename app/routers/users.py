@@ -1,8 +1,8 @@
 from fastapi import APIRouter,Depends,status,BackgroundTasks
 from sqlalchemy.orm import Session
 from app.database.dependencies import get_db
-from app.schemas.user import UserCreate,UserResponse,RefreshResponse,Token, MessageResponse
-from app.services.user_service import create_user,login_user,refresh_access_token,logout_user,verify_email
+from app.schemas.user import UserCreate,UserResponse,RefreshResponse,Token, MessageResponse,ForgotPasswordRequest
+from app.services.user_service import create_user,login_user,refresh_access_token,logout_user,verify_email,forgot_password
 from app.core.security import get_current_user,require_role
 from app.models.user import User
 from fastapi.security import OAuth2PasswordRequestForm
@@ -64,3 +64,7 @@ def admin_dashboard(current_user:User=Depends(require_role("admin"))):
 @router.get("/verify-email",response_model=MessageResponse)
 def verify_email_route(token:str,db:Session=Depends(get_db)):
     return verify_email(db,token)   
+
+@router.post("forgot-password")
+def forgot_password_route(request:ForgotPasswordRequest,db:Session=Depends(get_db)):
+    return forgot_password(db,request.email)
