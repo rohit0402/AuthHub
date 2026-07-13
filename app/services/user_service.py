@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from app.models.user import User
-from app.schemas.user import Token, UserCreate, RefreshResponse, MessageResponse
+from app.schemas.user import Token, UserCreate, RefreshResponse, MessageResponse,UpdateProfileRequest
 from app.core.security import hash_password,verify_password,save_refresh_token,create_reset_password_token
 from fastapi import HTTPException, status, Depends,BackgroundTasks
 from app.core.security import create_access_token,create_refresh_token,create_verification_token
@@ -156,6 +156,33 @@ def reset_password(db:Session,token:str,new_password:str)->MessageResponse:
         db.commit()
         db.refresh(user)
         return MessageResponse(message="Password reset successfully")
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid",
+        )
+
+def update_profile(db:Session,user:User,request:UpdateProfileRequest)->User:
+    try:
+        if request.username:
+            check_username=db.query(User).filter(User.username==request.username).first()
+            if check_username:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            user.username=request.username
+        if request.email:
+            check_email=db.query(User).filter(User.email==request.email).first()
+            if check_email:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            user.email=request.email
+        if request.phone:
+            user.phone=request.phone
+        db.commit()
+        db.refresh(user)
+        return user
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

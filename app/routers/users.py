@@ -1,8 +1,8 @@
 from fastapi import APIRouter,Depends,status,BackgroundTasks
 from sqlalchemy.orm import Session
 from app.database.dependencies import get_db
-from app.schemas.user import UserCreate,UserResponse,RefreshResponse,Token, MessageResponse,ForgotPasswordRequest
-from app.services.user_service import create_user,login_user,refresh_access_token,logout_user,verify_email,forgot_password
+from app.schemas.user import UserCreate,UserResponse,RefreshResponse,Token, MessageResponse,ForgotPasswordRequest,UpdateProfileRequest,ChangePasswordRequest,ResetPasswordRequest   
+from app.services.user_service import create_user,login_user,refresh_access_token,logout_user,verify_email,forgot_password, update_profile,change_password,reset_password
 from app.core.security import get_current_user,require_role
 from app.models.user import User
 from fastapi.security import OAuth2PasswordRequestForm
@@ -68,3 +68,15 @@ def verify_email_route(token:str,db:Session=Depends(get_db)):
 @router.post("forgot-password")
 def forgot_password_route(request:ForgotPasswordRequest,db:Session=Depends(get_db)):
     return forgot_password(db,request.email)
+
+@router.put("/profile",response_model=UserResponse)
+def update_profile_route(request:UpdateProfileRequest,user:User=Depends(get_current_user),db:Session=Depends(get_db)):
+    return update_profile(db,user,request)
+
+@router.put("/change-password",response_model=UserResponse)
+def change_password_route(request:ChangePasswordRequest,user:User=Depends(get_current_user),db:Session=Depends(get_db)):
+    return change_password(db,user,request)
+
+@router.put("/reset-password")
+def reset_password_route(token:str,request:ResetPasswordRequest,db:Session=Depends(get_db)):    
+    return reset_password(db,token,request.new_password)

@@ -44,3 +44,12 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token:str
     new_password:str
+
+class UpdateProfileRequest(BaseModel):
+    username:str | None=None
+    email:EmailStr | None=None
+    phone:str | None=None
+
+class ChangePasswordRequest(BaseModel):
+    old_password:str
+    new_password:str
