@@ -73,10 +73,11 @@ def forgot_password_route(request:ForgotPasswordRequest,db:Session=Depends(get_d
 def update_profile_route(request:UpdateProfileRequest,user:User=Depends(get_current_user),db:Session=Depends(get_db)):
     return update_profile(db,user,request)
 
-@router.put("/change-password",response_model=UserResponse)
+@router.put("/change-password",response_model=MessageResponse)
 def change_password_route(request:ChangePasswordRequest,user:User=Depends(get_current_user),db:Session=Depends(get_db)):
     return change_password(db,user,request)
 
 @router.put("/reset-password")
 def reset_password_route(token:str,request:ResetPasswordRequest,db:Session=Depends(get_db)):    
+    
     return reset_password(db,token,request.new_password)

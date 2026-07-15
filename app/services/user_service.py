@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from app.models.user import User
-from app.schemas.user import Token, UserCreate, RefreshResponse, MessageResponse,UpdateProfileRequest
+from app.schemas.user import Token, UserCreate, RefreshResponse, MessageResponse,UpdateProfileRequest, ChangePasswordRequest
 from app.core.security import hash_password,verify_password,save_refresh_token,create_reset_password_token
 from fastapi import HTTPException, status, Depends,BackgroundTasks
 from app.core.security import create_access_token,create_refresh_token,create_verification_token
@@ -11,6 +11,7 @@ from datetime import datetime,timezone
 from jose import jwt,JWTError
 from app.core.config import settings
 from app.core.email import send_email_verification
+from app.utils.rate_limiter import is_blocked,record_failed_attempt,reset_failed_attempts
 
 #service job is to create newuser and return created user
 #router is responsible for HTTP response and remove password while returning
@@ -34,8 +35,15 @@ def login_user(db:Session, form_data:OAuth2PasswordRequestForm)->Token:
     existing_user=db.query(User).filter(or_(User.email==form_data.username, User.username==form_data.username)).first()
     if not existing_user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Credentials")
+    identifier=f"user:{existing_user.id}"
+    if is_blocked(identifier):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed attempts try after 10 minutes",
+        )
     if not verify_password(form_data.password, existing_user.password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Credentials")
+        attempts=record_failed_attempt(identifier)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid Credentials failed attempts:{attempts}")
     if not existing_user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="verify email first")
     #sub is jwt standard claims saying who is token about i.e userid converting it to string because jwt stores json
@@ -43,6 +51,7 @@ def login_user(db:Session, form_data:OAuth2PasswordRequestForm)->Token:
     refresh_token=create_refresh_token({"sub":str(existing_user.id),"username":existing_user.username,"role":existing_user.role})
     save_refresh_token(db=db,user_id=existing_user.id,refresh_token=refresh_token)
     db.commit()
+    reset_failed_attempts(identifier)
     return {"access_token":access_token,"refresh_token":refresh_token,"token_type":"bearer"}
 
 def get_valid_refresh_token(db:Session,refresh_token:str)->RefreshResponse:
@@ -162,29 +171,46 @@ def reset_password(db:Session,token:str,new_password:str)->MessageResponse:
             detail="Invalid",
         )
 
-def update_profile(db:Session,user:User,request:UpdateProfileRequest)->User:
-    try:
+def update_profile(db:Session,user:User,request:UpdateProfileRequest)->MessageResponse:
         if request.username:
-            check_username=db.query(User).filter(User.username==request.username).first()
+            check_username=db.query(User).filter(User.username==request.username,User.id!=user.id).first()
             if check_username:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                 )
             user.username=request.username
         if request.email:
-            check_email=db.query(User).filter(User.email==request.email).first()
+            check_email=db.query(User).filter(User.email==request.email,User.id!=user.id).first()
             if check_email:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                 )
             user.email=request.email
         if request.phone:
+            check_phone=db.query(User).filter(User.phone==request.phone,User.id!=user.id).first()
+            if check_phone:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
             user.phone=request.phone
         db.commit()
         db.refresh(user)
         return user
-    except JWTError:
+
+def change_password(db:Session,user:User,request:ChangePasswordRequest)->MessageResponse:
+    if not verify_password(request.old_password,user.password):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Old password is incorrect"
         )
+    if verify_password(request.new_password,user.password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password cannot be same as old password"
+        )
+    hashed_password=hash_password(request.new_password)
+    user.password=hashed_password
+    db.query(RefreshToken).filter(RefreshToken.user_id==user.id).update({"is_revoked":True})
+    db.commit()
+    db.refresh(user)
+    return MessageResponse(message="Password changed successfully")

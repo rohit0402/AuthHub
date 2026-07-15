@@ -54,6 +54,11 @@ def create_verification_token(user_id:int)->str:
     encoded_jwt=jwt.encode(payload,settings.SECRET_KEY,algorithm=settings.ALGORITHM)
     return encoded_jwt
 
+def create_reset_password_token(user_id:int)->str:
+    expires_at=datetime.now(timezone.utc)+timedelta(minutes=settings.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES)
+    payload={"sub":str(user_id),"exp":expires_at,"type":"reset_password"}
+    encoded_jwt=jwt.encode(payload,settings.SECRET_KEY,algorithm=[settings.ALGORITHM])
+    return encoded_jwt
 
 #oauth2_scheme is an instance of OAuth2PasswordBearer, which is a class provided by FastAPI that implements the 
 # OAuth2 password flow by providing a way to extract the access token from the Authorization header of incoming requests.
@@ -100,8 +105,3 @@ def require_role(required_role:str):
         return current_user 
     return checker
 
-def create_reset_password_token(user_id:int)->str:
-    expires_at=datetime.now(timezone.utc)+timedelta(minutes=settings.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES)
-    payload={"sub":str(user_id),"exp":expires_at,"type":"reset_password"}
-    encoded_jwt=jwt.encode(payload,settings.SECRET_KEY,algorithm=[settings.ALGORITHM])
-    return encoded_jwt
