@@ -11,14 +11,17 @@ from datetime import datetime,timezone
 from jose import jwt,JWTError
 from app.core.config import settings
 from app.core.email import send_email_verification
-from app.utils.rate_limiter import is_blocked,record_failed_attempt,reset_failed_attempts
+from app.utils.rate_limiter import is_blocked,record_failed_attempt,reset_failed_attempts,get_remaining_time
+from app.core.exceptions import user_not_found,already_exists,too_many_attempts,invalid_credentials,email_not_verified,credential_exception,invalid_token
+from app.core.logging_config import logger
+from app.tasks.email_tasks import send_email_verification_task
 
 #service job is to create newuser and return created user
 #router is responsible for HTTP response and remove password while returning
-def create_user(db: Session, user: UserCreate,background_tasks:BackgroundTasks) -> User:
+def create_user(db: Session, user: UserCreate) -> User:
     existing_user=db.query(User).filter(or_(User.email==user.email,User.username==user.username)).first()
     if existing_user:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email/username already registered")
+        already_exists()
     hashed_password=hash_password(user.password)
     new_user=User(username=user.username,email=user.email,phone=user.phone,password=hashed_password,role="user")
     db.add(new_user)
@@ -28,38 +31,34 @@ def create_user(db: Session, user: UserCreate,background_tasks:BackgroundTasks) 
     verification_link = (
         f"{settings.BASE_URL}/users/verify-email?token={verification_token}"
     )
-    background_tasks.add_task(send_email_verification,new_user.email,verification_link)
+    send_email_verification_task.delay(new_user.email,verification_link)
+    logger.info(f"User created: {new_user.username}")
     return new_user
 
 def login_user(db:Session, form_data:OAuth2PasswordRequestForm)->Token:
     existing_user=db.query(User).filter(or_(User.email==form_data.username, User.username==form_data.username)).first()
     if not existing_user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Credentials")
+        user_not_found()
     identifier=f"user:{existing_user.id}"
     if is_blocked(identifier):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed attempts try after 10 minutes",
-        )
+        ttl=get_remaining_time(identifier)
+        too_many_attempts(ttl)
     if not verify_password(form_data.password, existing_user.password):
-        attempts=record_failed_attempt(identifier)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid Credentials failed attempts:{attempts}")
+        # attempts=record_failed_attempt(identifier)
+        invalid_credentials()
     if not existing_user.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="verify email first")
+        email_not_verified()
     #sub is jwt standard claims saying who is token about i.e userid converting it to string because jwt stores json
     access_token=create_access_token({"sub":str(existing_user.id),"username":existing_user.username,"role":existing_user.role})
     refresh_token=create_refresh_token({"sub":str(existing_user.id),"username":existing_user.username,"role":existing_user.role})
     save_refresh_token(db=db,user_id=existing_user.id,refresh_token=refresh_token)
     db.commit()
     reset_failed_attempts(identifier)
+    logger.info(f"User logged in: {existing_user.username}")
     return {"access_token":access_token,"refresh_token":refresh_token,"token_type":"bearer"}
 
 def get_valid_refresh_token(db:Session,refresh_token:str)->RefreshResponse:
-    credential_exception=HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate":"Bearer"}
-        )
+    
     try:
         payload=jwt.decode(refresh_token,settings.SECRET_KEY,algorithms=[settings.ALGORITHM])
         user_id=payload.get("sub")
@@ -93,14 +92,10 @@ def logout_user(db:Session,refresh_token:str)->MessageResponse:
     stored_token=get_valid_refresh_token(db,refresh_token)
     stored_token.is_revoked=True
     db.commit()
+    logger.info(f"User logged out: {stored_token.user.username}")
     return MessageResponse(message="logged out")
 
 def verify_email(db:Session,token:str)->MessageResponse:
-    credential_exception=HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid",
-            headers={"WWW-Authenticate":"Bearer"}
-        )
     try:
         payload=jwt.decode(token,settings.SECRET_KEY,algorithms=[settings.ALGORITHM])
         if(payload.get("type")!="email_verification"):
@@ -110,10 +105,7 @@ def verify_email(db:Session,token:str)->MessageResponse:
             raise credential_exception
         user=db.query(User).filter(User.id==int(user_id)).first()
         if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found",
-            )
+            user_not_found("User not found")
         if user.is_active :
             return MessageResponse(
                 message="Email already verified"
@@ -121,9 +113,10 @@ def verify_email(db:Session,token:str)->MessageResponse:
         user.is_active=True
         db.commit()
         db.refresh(user)
+        logger.info(f"User verified: {user.username}")
         return MessageResponse(message="Email verified")
     except JWTError:
-        raise 
+        raise credential_exception()
     
 def forgot_password(db:Session,email:str):
     user=db.query(User).filter(User.email==email).first()
@@ -143,33 +136,22 @@ def reset_password(db:Session,token:str,new_password:str)->MessageResponse:
     try:
         decoded_jwt=jwt.decode(token,settings.SECRET_KEY,algorithms=[settings.ALGORITHM])
         if(decoded_jwt.get("type")!="reset_password"):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid",
-            )
+            invalid_token()
         user_id=decoded_jwt.get("sub")
         if user_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid",
-            )
+            user_not_found()
         user=db.query(User).filter(User.id==int(user_id)).first()
         if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found",
-            )
+            user_not_found("User not found")
         hashed_password=hash_password(new_password)
         user.password=hashed_password
         db.query(RefreshToken).filter(RefreshToken.user_id==user.id).update({"is_revoked":True})
         db.commit()
         db.refresh(user)
+        logger.info(f"Password reset successfully: {user.username}")
         return MessageResponse(message="Password reset successfully")
     except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid",
-        )
+        credential_exception()
 
 def update_profile(db:Session,user:User,request:UpdateProfileRequest)->MessageResponse:
         if request.username:
@@ -213,4 +195,5 @@ def change_password(db:Session,user:User,request:ChangePasswordRequest)->Message
     db.query(RefreshToken).filter(RefreshToken.user_id==user.id).update({"is_revoked":True})
     db.commit()
     db.refresh(user)
+    logger.info(f"Password changed successfully: {user.username}")
     return MessageResponse(message="Password changed successfully")

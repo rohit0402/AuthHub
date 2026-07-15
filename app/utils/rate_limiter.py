@@ -1,7 +1,5 @@
 from app.core.redis import redis_client
-
-MAX_ATTEMPTS=3
-BLOCK_TIME=600
+from app.core.config import settings
 
 def get_key(identifier:str):
     return f"login_attempts:{identifier}"
@@ -15,18 +13,24 @@ def is_blocked(identifier:str)->bool:
     
     print(f"Redis key: {key}")
     print(f"attempts: {attempts}")
-    return int(attempts)>=MAX_ATTEMPTS
+    return int(attempts)>=settings.MAX_ATTEMPTS
 
 def record_failed_attempt(identifier:str):
     key=get_key(identifier)
 
     attempts=redis_client.incr(key)
     if attempts==1:
-        redis_client.expire(key,BLOCK_TIME)
+        redis_client.expire(key,settings.BLOCK_TIME)
 
     return attempts
 
 def reset_failed_attempts(identifier:str):
     key=get_key(identifier)
     redis_client.delete(key)
+
+def get_remaining_time(identifier:str)->int:
+    key=get_key(identifier)
+
+    ttl=redis_client.ttl(key)
+    return max(ttl,0)
     

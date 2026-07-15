@@ -1,6 +1,7 @@
 services:
   app:
     build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     env_file:
       - .env
     ports:
@@ -37,6 +38,26 @@ services:
     container_name: authhub-redis
     ports:
       - "6379:6379"
+    
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  celery:
+    build: .
+    container_name: authhub-celery
+    command: celery -A app.core.celery_app.celery_app worker --loglevel=info -Q emails
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes: 
+      - .:/app
 
 volumes:
   postgres_data:

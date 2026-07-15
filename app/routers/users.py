@@ -7,6 +7,7 @@ from app.core.security import get_current_user,require_role
 from app.models.user import User
 from fastapi.security import OAuth2PasswordRequestForm
 from app.schemas.token import RefreshTokenRequest
+# from app.tasks.email_tasks import hello
 # because of this all end points will be prefixed with /users like router.get("/") will be router.get("/users")
 router=APIRouter(
     prefix="/users",
@@ -29,10 +30,9 @@ def get_users():
 )
 def signup(
     user: UserCreate,
-    background_tasks:BackgroundTasks,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db)
 ):
-    return create_user(db, user,background_tasks)
+    return create_user(db, user)
 
 #now used OAuth2PaswordRequestForm which is a dependency this form_data:OAuth2PasswordRequestForm=Depends() is  
 #same like form_data = OAuth2PasswordRequestForm(request)
@@ -81,3 +81,8 @@ def change_password_route(request:ChangePasswordRequest,user:User=Depends(get_cu
 def reset_password_route(token:str,request:ResetPasswordRequest,db:Session=Depends(get_db)):    
     
     return reset_password(db,token,request.new_password)
+
+# @router.get("/test-celery")
+# def test_celery():
+#     hello.delay()
+#     return {"message":"hello"}

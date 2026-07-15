@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     SMTP_EMAIL:str
     SMTP_PASSWORD:str
 
+    MAX_LOGIN_ATTEMPTS:int
+    BLOCK_TIME:int
+
     model_config=SettingsConfigDict(
         env_file=".env",
         extra="ignore"
