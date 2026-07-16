@@ -1,4 +1,4 @@
-[![CI Status](https://github.com/rohit0402/AuthHub/actions/workflows/ci.yml/badge.svg)](https://github.com/rohit/auth-service/actions)
+[![CI Status](https://github.com/rohit0402/AuthHub/actions/workflows/ci.yml/badge.svg)](https://github.com/rohit0402/AuthHub/actions)
 
 # 🔐 AuthHub
 
