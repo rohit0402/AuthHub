@@ -3,3 +3,12 @@ __pycache__/
 *.pyc
 .env
 .vscode/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+test.db
+
+# Database backups
+backup.sql

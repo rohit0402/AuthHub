@@ -3,15 +3,14 @@ from sqlalchemy import or_
 from app.models.user import User
 from app.schemas.user import Token, UserCreate, RefreshResponse, MessageResponse,UpdateProfileRequest, ChangePasswordRequest
 from app.core.security import hash_password,verify_password,save_refresh_token,create_reset_password_token
-from fastapi import HTTPException, status, Depends,BackgroundTasks
+from fastapi import HTTPException, status
 from app.core.security import create_access_token,create_refresh_token,create_verification_token
 from fastapi.security import OAuth2PasswordRequestForm
 from app.models.refresh_token import RefreshToken
-from datetime import datetime,timezone
+from datetime import datetime
 from jose import jwt,JWTError
 from app.core.config import settings
-from app.core.email import send_email_verification
-from app.utils.rate_limiter import is_blocked,record_failed_attempt,reset_failed_attempts,get_remaining_time
+from app.utils.rate_limiter import is_blocked,reset_failed_attempts,get_remaining_time
 from app.core.exceptions import user_not_found,already_exists,too_many_attempts,invalid_credentials,email_not_verified,credential_exception,invalid_token
 from app.core.logging_config import logger
 from app.tasks.email_tasks import send_email_verification_task

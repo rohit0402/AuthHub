@@ -1,4 +1,4 @@
-from fastapi import APIRouter,Depends,status,BackgroundTasks
+from fastapi import APIRouter,Depends,status
 from sqlalchemy.orm import Session
 from app.database.dependencies import get_db
 from app.schemas.user import UserCreate,UserResponse,RefreshResponse,Token, MessageResponse,ForgotPasswordRequest,UpdateProfileRequest,ChangePasswordRequest,ResetPasswordRequest   
@@ -7,7 +7,9 @@ from app.core.security import get_current_user,require_role
 from app.models.user import User
 from fastapi.security import OAuth2PasswordRequestForm
 from app.schemas.token import RefreshTokenRequest
-# from app.tasks.email_tasks import hello
+from app.core.email import send_reset_password_email
+from app.core.logging_config import logger
+
 # because of this all end points will be prefixed with /users like router.get("/") will be router.get("/users")
 router=APIRouter(
     prefix="/users",
@@ -40,8 +42,7 @@ def signup(
     "/login",response_model=Token)
 def login(form_data:OAuth2PasswordRequestForm=Depends(),db:Session=Depends(get_db)):
     return login_user(db,form_data)
-# def login(user:UserLogin,db:Session=Depends(get_db)):
-#     return login_user(db,user)
+
 
 @router.get("/me",response_model=UserResponse)
 def get_me(current_user:User=Depends(get_current_user)):
@@ -65,9 +66,15 @@ def admin_dashboard(current_user:User=Depends(require_role("admin"))):
 def verify_email_route(token:str,db:Session=Depends(get_db)):
     return verify_email(db,token)   
 
-@router.post("forgot-password")
+@router.post("/forgot-password")
 def forgot_password_route(request:ForgotPasswordRequest,db:Session=Depends(get_db)):
-    return forgot_password(db,request.email)
+    result=forgot_password(db,request.email)
+    if isinstance(result,MessageResponse):
+        return result
+    
+    send_reset_password_email.delay()(result["user"].email,result["reset_password_link"])
+    logger.info(f"Password reset link sent to {result['user'].email}")
+    return MessageResponse(message="Password reset link sent to your email")
 
 @router.put("/profile",response_model=UserResponse)
 def update_profile_route(request:UpdateProfileRequest,user:User=Depends(get_current_user),db:Session=Depends(get_db)):
@@ -79,10 +86,5 @@ def change_password_route(request:ChangePasswordRequest,user:User=Depends(get_cu
 
 @router.put("/reset-password")
 def reset_password_route(token:str,request:ResetPasswordRequest,db:Session=Depends(get_db)):    
-    
     return reset_password(db,token,request.new_password)
 
-# @router.get("/test-celery")
-# def test_celery():
-#     hello.delay()
-#     return {"message":"hello"}

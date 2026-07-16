@@ -1,5 +1,6 @@
 from app.core.redis import redis_client
 from app.core.config import settings
+from app.core.logging_config import logger
 
 def get_key(identifier:str):
     return f"login_attempts:{identifier}"
@@ -10,10 +11,8 @@ def is_blocked(identifier:str)->bool:
 
     if attempts is None:
         return False
-    
-    print(f"Redis key: {key}")
-    print(f"attempts: {attempts}")
-    return int(attempts)>=settings.MAX_ATTEMPTS
+    logger.debug("Redis key: %s attempts: %s", key, attempts)
+    return int(attempts)>=settings.MAX_LOGIN_ATTEMPTS
 
 def record_failed_attempt(identifier:str):
     key=get_key(identifier)

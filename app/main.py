@@ -1,6 +1,4 @@
 from fastapi import FastAPI
-from app.database.database import Base,engine
-from app.models.user import User
 from app.routers import users
 
 # writing title and version of the app to be displayed in the docs

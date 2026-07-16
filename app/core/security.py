@@ -3,7 +3,6 @@ from jose import jwt,JWTError
 from datetime import datetime,timedelta,timezone
 from fastapi.security import OAuth2PasswordBearer
 from fastapi import Depends,HTTPException,status
-from app.database.database import SessionLocal
 from app.models.user import User
 from app.core.config import settings
 from sqlalchemy.orm import Session
