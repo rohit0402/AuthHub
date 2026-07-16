@@ -1,3 +1,5 @@
+[![CI Status](https://github.com/rohit0402/AuthHub/actions/workflows/ci.yml/badge.svg)](https://github.com/rohit/auth-service/actions)
+
 # 🔐 AuthHub
 
 A production-style authentication and user management backend built with **FastAPI**, **PostgreSQL**, **Redis**, **Celery**, **Docker**, and **GitHub Actions**.
